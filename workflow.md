@@ -49,8 +49,6 @@ node server.js
 
 ###STEP1.制定缓存策略
 
-> 本步骤源代码可以在 [step-1](https://github.com/qcourse/node-project-5/tree/workflow/step-1) 分支上获取
-
 Redis是一个开源、支持网络、基于内存、键值对存储数据库，使用ANSI C编写。
 Redis的外围由一个键、值映射的字典构成。与其他非关系型数据库主要不同在于：Redis中值的类型不仅限于字符串，还支持如下抽象数据类型：
 * 字符串列表
@@ -60,12 +58,68 @@ Redis的外围由一个键、值映射的字典构成。与其他非关系型数
 
 值的类型决定了值本身支持的操作。Redis支持不同无序、有序的列表，无序、有序的集合间的交集、并集等高级服务器端原子操作。
 
-我们在之前的项目中通过关键字和起始页码，页大小三个参量获得搜索结果，因此我们可以简单的将这3个信息组合在一起作为key，搜索结果作为对应的value存储在redis服务器中，并且为每一个key设置超时时间，超时key会被自动清除。
+我们在之前的项目中通过关键字和起始页码，页大小三个参量获得搜索结果，因此我们可以简单的将这3个信息组合在一起作为key，搜索结果作为对应的value存储在redis服务器中，并且为每一个key设置超时时间,超时时间5分钟，超时key会被自动清除。
 当请求到来时，我们可以按照同样的方式将上述3个参量组合key在redis中查找，命中后直接返回缓存内容，避免进行硬盘数据库查找，从而减少请求时间。若缓存未命中则在正常的请求后存储key-value数据到redis作为缓存。
+当有新的图片上传，图片信息插入到数据库中时，我们可以获取到作为搜索关键字的name和meta中的相应3个字段的值，匹配已缓存的key值，将这些key以及他们对应的value从缓存中删除，从而使得下次请求可以刷新缓存。
+> 一个完备的缓存策略会比较复杂，还应考虑更新带来的缓存刷新以及可能缓存失效风暴和穿透问题。本项目只做简单处理。
 
-###STEP2.上传图片到万象优图服务器
+###STEP2.连接redis数据库
 
 > 本步骤源代码可以在 [step-2](https://github.com/qcourse/node-project-5/tree/workflow/step-2) 分支上获取
+
+之前我们根据项目制定了相应的缓存策略来缓存搜索结果，以及上传文件后对相应缓存做失效处理。接下来我们根据策略来进行相应的实现。
+首先我们需要一台redis服务器，腾讯云 [云存储Redis](https://www.qcloud.com/product/crs.html) 完全兼容Reids协议，并提供分布式服务。我们首先购买获取Redis实例，创建完成后继续初始化实例密码。
+
+![初始化密码](https://mccdn.qcloud.com/img569de0e096f15.png)
+
+此后我们将使用<实例id:密码>来访问我们的redis实例。
+
+我们使用[node-redis](https://github.com/NodeRedis/node_redis)来进行连接，首先进行安装。
+
+```bash
+npm install mongodb --save
+```
+
+安装后我们创建`/lib/redis.js`和`/config/redisConfig.js`对连接进行封装。
+
+`/config/redisConfig.js`
+
+```js
+module.exports = {
+    ip : '实例id',
+    port : '默认6379',
+    options: {
+        auth_pass:'实例id:密码'
+    }
+};
+```
+
+配置项包括redis服务器ip，服务启动端口，以及鉴权id:passoword。 options中可以包含其他配置参数，详细可以查看[官方文档](https://github.com/NodeRedis/node_redis#options-object-properties)。
+
+`/lib/redis`
+
+```js
+'use strict';
+
+var redis = require('redis');
+const config = require('../config/redisConfig');
+var client = redis.createClient(config.port, config.ip, config.options);
+
+client.on('ready',function(res){
+    console.log('ready');
+});
+
+client.on('error', function (err) {
+    console.log(err);
+    return ;
+});
+
+module.exports = client;
+```
+
+连接成功，控制台会输出ready，表示连接已经建立。
+
+> 腾讯云 云存储Redis 不接受外网访问，因此请将项目部署到服务器之后再访问。
 
 ###STEP3.根据文件名获取上传成功的文件信息
 
