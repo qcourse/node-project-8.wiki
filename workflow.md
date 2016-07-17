@@ -33,7 +33,7 @@ Welcome to the node-project-8 wiki!
 
 ###STEP0.node环境初始化
 
-> 本步骤源代码可以在 [step-0](https://github.com/qcourse/node-project-8/tree/workflow/step-0) 分支上获取
+> 本步骤源代码可以在 [step0](https://github.com/qcourse/node-project-8/tree/workflow/step0) 分支上获取
 
 本项目在项目7的基础上进行，修改项目7的`/config/proxyConfig.js`，配置正确的代理ip以及端口，以便能对请求进行正常转发。
 
@@ -65,7 +65,7 @@ Redis的外围由一个键、值映射的字典构成。与其他非关系型数
 
 ###STEP2.连接redis数据库
 
-> 本步骤源代码可以在 [step-2](https://github.com/qcourse/node-project-8/tree/workflow/step-2) 分支上获取
+> 本步骤源代码可以在 [step2](https://github.com/qcourse/node-project-8/tree/workflow/step2) 分支上获取
 
 之前我们根据项目制定了相应的缓存策略来缓存搜索结果，以及上传文件后对相应缓存做失效处理。接下来我们根据策略来进行相应的实现。
 首先我们需要一台redis服务器，腾讯云 [云存储Redis](https://www.qcloud.com/product/crs.html) 完全兼容Reids协议，并提供分布式服务。我们首先购买获取Redis实例，创建完成后继续初始化实例密码。
@@ -123,7 +123,7 @@ module.exports = client;
 
 ###STEP3.为搜索结果增添缓存
 
-> 本步骤源代码可以在 [step-3](https://github.com/qcourse/node-project-8/tree/workflow/step-3) 分支上获取
+> 本步骤源代码可以在 [step3](https://github.com/qcourse/node-project-8/tree/workflow/step3) 分支上获取
 
 根据[项目7](https://github.com/qcourse/node-project7),我们已经做好中间层代理，并为之前的项目设置好符合RESTful思想的路由，并获取了之前API返回的信息，至此我们可以在转发前后进行额外的操作。我们现在为`/part4/list`API,在请求转发并完成后添加缓存处理。
 
@@ -191,7 +191,7 @@ req.pipe(request(targetUrl)).on('error', function(err) {
 通过postman请求'/part4/list'并携带查询参数，在控制台发现cache输入，查询redis即可发现返回结果已缓存在redis中。
 
 ###STEP4.请求搜索API前校验缓存信息
-> 本步骤源代码可以在 [step-4](https://github.com/qcourse/node-project-8/tree/workflow/step-4) 分支上获取
+> 本步骤源代码可以在 [step4](https://github.com/qcourse/node-project-8/tree/workflow/step4) 分支上获取
 
 我们在上一步已经对搜索结果进行缓存，这里我们将在请求转发前首先验证缓存是否存在，如果存在则结束请求并返回缓存中的结果，否则转发请求。
 
@@ -263,7 +263,7 @@ require('/handle/list').checkRedis(req,res,function(){
 
 ###STEP5.修改项目结构，适应所有转发要求。
 
-> 本步骤源代码可以在 [step-5](https://github.com/qcourse/node-project-8/tree/workflow/step-5) 分支上获取
+> 本步骤源代码可以在 [step5](https://github.com/qcourse/node-project-8/tree/workflow/step5) 分支上获取
 
 以上步骤以及完成了对搜索结果的缓存，但其影响了项目其他接口的正常使用，换句话说，到此为止我们直接修改项目代码结构使其适应于`/part4/list`的API要求但忽略了其他API，现在我们修改项目结构使其适应于所有已有API。
 1. 首先修改`/routes/index.js`,为转发前或转发后需要额外处理的API添加处理方法,例如`/part4/list`。
@@ -320,7 +320,7 @@ else {
 
 ###STEP6.上传文件缓存操作
 
-> 本步骤源代码可以在 [step-6](https://github.com/qcourse/node-project-8/tree/workflow/step-6) 分支上获取
+> 本步骤源代码可以在 [step6](https://github.com/qcourse/node-project-8/tree/workflow/step6) 分支上获取
 
 当新的文件上传后，可能会影响到已有的缓存结果，使得现有缓存缺失正确信息，因此当新文件上传时，我们需要将对应的缓存清理。
 这些操作在文件上传成功后，因此我们添加`/handle/upload`
