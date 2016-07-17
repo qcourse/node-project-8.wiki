@@ -121,30 +121,254 @@ module.exports = client;
 
 > 腾讯云 云存储Redis 不接受外网访问，因此请将项目部署到服务器之后再访问。
 
-###STEP3.根据文件名获取上传成功的文件信息
+###STEP3.为搜索结果增添缓存
 
 > 本步骤源代码可以在 [step-3](https://github.com/qcourse/node-project-5/tree/workflow/step-3) 分支上获取
 
-###STEP4.根据文件名以及指定的宽高对图片进行处理并返回处理后的图片信息
+根据[项目7](https://github.com/qcourse/node-project7),我们已经做好中间层代理，并为之前的项目设置好符合RESTful思想的路由，并获取了之前API返回的信息，至此我们可以在转发前后进行额外的操作。我们现在为`/part4/list`API,在请求转发并完成后添加缓存处理。
 
+创建`/handel/list`,根据[项目4搜索方式](https://github.com/qcourse/node-project-4/wiki/Step6),获取搜索关键参量，组成key进行存储，此处采用了`\`作为参量间的分隔符。
+
+```js
+module.exports.addRedisALL = function(req,res,data) {
+    const print = printer(req, res);
+    const params = req.query;
+    const keyword = params.search || '';
+    let pageIndex = +params.pageIndex;
+    let pageSize = +params.pageSize;
+    let key = keyword + '\\' + pageIndex + '\\' + pageSize;
+    if (!isNaN(pageIndex) && !isNaN(pageSize)) {
+        pageIndex = pageIndex || 0;
+        pageSize = pageSize || 10;
+    }
+    var redisClient = require('../lib/redis');
+    redisClient.sadd('keys',key,function(err,result) {
+        console.log('keys');
+        if(err) {
+            console.log(err);
+            return err;
+        }
+        else {
+            redisClient.set(key,data, function(err, result) {
+                if (err) {
+                    console.log(err);
+                    return err;
+                }
+                else {
+                    redisClient.expire(key, 5 * 60);
+                    console.log('expire');
+                    return;
+                }
+            });
+        }
+    })
+};
+```
+
+为了方便管理所有key值，减少搜索时的开销，本项目中使用了一个名为keys的集合来存储所有key，集合中元素唯一。
+这里将组合的key值与项目4中搜索返回的对象的字符串作为一组key-value存入redis作为缓存记录。`redisClient.expire(key, 5 * 60);`为每一个key-value对设置了5分钟的存在时间，超时该key会被自动删除，从而请求可以得到新的值。
+
+我们在`server.js`中，信息返回后调用该函数，将返回信息存入缓存。
+```js
+req.pipe(request(targetUrl)).on('error', function(err) {
+    // 处理目标服务器错误
+    console.log('target server error');
+    res.status(404).send('Not found:' + req.originalUrl);
+    return;
+}).on('response', function(response) {
+    // redis缓存处理
+    var bodyChunks = [];
+    response.on('data', function(chunk) {
+        bodyChunks.push(chunk);
+    }).on('end', function() {
+        var body = Buffer.concat(bodyChunks);
+        require('./handel/list').addRedisALL(req,res,body);
+        console.log('cache');
+    });
+}).pipe(res);
+```
+
+通过postman请求'/part4/list'并携带查询参数，在控制台发现cache输入，查询redis即可发现返回结果已缓存在redis中。
+
+###STEP4.请求搜索API前校验缓存信息
 > 本步骤源代码可以在 [step-4](https://github.com/qcourse/node-project-5/tree/workflow/step-4) 分支上获取
 
-###STEP5.根据文件名以及指定的角度参数对图片进行处理并返回处理后的图片信息
+我们在上一步已经对搜索结果进行缓存，这里我们将在请求转发前首先验证缓存是否存在，如果存在则结束请求并返回缓存中的结果，否则转发请求。
+
+在`/handle/list`中添加函数
+
+```js
+module.exports.checkRedis = function(req, res,callback) {
+    const params = req.query;
+    const keyword = params.search || '';
+    let pageIndex = +params.pageIndex;
+    let pageSize = +params.pageSize;
+    let start = 0;
+    const print = printer(req, res);
+
+    // see if user has request for a paging
+    if (!isNaN(pageIndex) && !isNaN(pageSize)) {
+        pageIndex = pageIndex || 0;
+        pageSize = pageSize || 10;
+        start = pageIndex * pageSize;
+    }
+    var redisClient = require('../lib/redis');
+    var key = keyword + '\\' + pageIndex + '\\' + pageSize;
+    redisClient.get(key, function(err, result) {
+        if (err) {
+            console.log(err);
+            print(err);
+            return ;
+        }
+        else {
+            if (result) {
+                console.log('hint')
+                print(JSON.parse(result));
+                return ;
+            }
+            else {
+                callback();
+            }
+        }
+    })
+};
+```
+
+修改`server.js`
+
+```js
+require('/handle/list').checkRedis(req,res,function(){
+    var pathArr = req.path.split('/');
+    // 设置转发url
+    var targetUrl = 'http://' + proxyConfig[pathArr[1]].host + ':' + proxyConfig[pathArr[1]].port + req.originalUrl.replace(/\/part\d/, '');
+    // 重置请求方式
+    req.method = routesConfig[req.path].method;
+    // 不能使用bodyParser，会把req里数据流进行更改，对pipe方法造成影响
+    req.pipe(request(targetUrl)).on('error', function(err) {
+        ````
+    }).on('response', function(response) {
+        ````
+        response.on('data', function(chunk) {
+           ````
+        }).on('end', function() {
+           ````
+        });
+    }).pipe(res);
+});
+```
+
+此时再次访问之前访问过的`/part4/list`接口，附带相同的参数，即可在控制台中发现hint输出，证明命中缓存，没有在mogodb上进行操作。
+
+###STEP5.修改项目结构，适应所有转发要求。
 
 > 本步骤源代码可以在 [step-5](https://github.com/qcourse/node-project-5/tree/workflow/step-5) 分支上获取
 
-###STEP6.根据文件名删除图片
+以上步骤以及完成了对搜索结果的缓存，但其影响了项目其他接口的正常使用，换句话说，到此为止我们直接修改项目代码结构使其适应于`/part4/list`的API要求但忽略了其他API，现在我们修改项目结构使其适应于所有已有API。
+1. 首先修改`/routes/index.js`,为转发前或转发后需要额外处理的API添加处理方法,例如`/part4/list`。
+
+```js
+'/part4/list': {
+	'method': 'get',
+	'path': '/list',
+	'beforeRequest':require('../handle/list').checkRedis,
+	'afterRequest':require('../handle/list').addRedisALL
+},
+```
+
+2. 抽离封装转发函数，方便复用。
+
+```js
+req.pipe(request(targetUrl)).on('error', function(err) {
+    // 处理目标服务器错误
+    res.status(404).send('Not found:' + req.originalUrl);
+    return;
+}).on('response', function(response) {
+    // redis缓存处理
+    console.log('cache');
+    var bodyChunks = [];
+    response.on('data', function(chunk) {
+        bodyChunks.push(chunk);
+    }).on('end', function() {
+        var body = Buffer.concat(bodyChunks);
+        var afterRequest = routesConfig[req.path].afterRequest;
+        if(afterRequest !== undefined){
+            afterRequest(req,res,body)
+        }
+        else {
+            return ;
+        }
+    });
+}).pipe(res);
+```
+
+3. 同理在转发前验证并调用对应的`beforeRequest()`函数
+```js
+var beforeRequest = routesConfig[req.path].beforeRequest;
+if(beforeRequest !== undefined){
+    beforeRequest(req,res,function(){
+        transport(req,res);
+    })
+}
+else {
+    transport(req,res);
+}
+```
+
+这样当请求到来时，会先验证其是否有转发前处理函数，如有则执行，没有的话直接进入转发阶段，转发后也同样验证执行转发后处理函数，而函数由配置文件指定，从而使得转发接口可以应用与所有已有API。
+
+###STEP6.上传文件缓存操作
 
 > 本步骤源代码可以在 [step-6](https://github.com/qcourse/node-project-5/tree/workflow/step-6) 分支上获取
+
+当新的文件上传后，可能会影响到已有的缓存结果，使得现有缓存缺失正确信息，因此当新文件上传时，我们需要将对应的缓存清理。
+这些操作在文件上传成功后，因此我们添加`/handle/upload`
+
+```js
+var redisClient = require('../lib/redis');
+redisClient.smembers('keys',function(err,result) {
+    if(err){
+        throw err
+    }
+    else if(result.length>0){
+        var regs = [];
+        var buffer = [];
+        result.forEach(function(key){
+            var keyword = key.match(/^(.*)\\.*\\.*$/)[1];
+            if(keyword) {
+                var reg = new RegExp('^.*'+util.escapeRegExp(keyword)+'.*$');
+                labels.forEach(function(label){
+                   if(reg.test(label)){
+                           buffer.push(key)
+                    }
+                })
+            }
+        });
+        if(buffer.length){
+            redisClient.del(buffer);
+            redisClient.srem('keys',buffer);
+        }
+    }
+});
+```
+
+`redisClient.smembers()`用于获取'keys'集合中的所有成员，也就是缓存的所有key值，便利这些key并从中通过正则`/^(.*)\\.*\\.*$/`取出开始到首个`\`的部分（也就是搜索时的keyword）与新增图像的name和meta中的3个属性进行模糊匹配，将匹配到的key放入缓存区，所有匹配完成后通过`redisClient.del()`和`redisClient.srem()`分别从key中和集合中批量删除。
+在进行模糊匹配时使用构建正则的方式进行匹配，而由于keyword中往往包含`.`等正则中的特殊字符，如果直接采取拼接正则的方式会导致正则错误，因此此处对其进行了转义，转义函数位于`/lib/util`.
+
+```js
+module.exports.escapeRegExp = function(str){
+    return str.replace(/([.*+?^=!:${}()|[\]\/\\])/g, "\\$&");  //$&表示匹配到的字符
+}
+```
+
+> 此处只列出关键处理代码，全部代码可以在 [step-6](https://github.com/qcourse/node-project-5/tree/workflow/step-6) 分支上获取
 
 ###STEP7.正式环境部署和后续问题
 
 
 # 总结
 
-通过腾讯云万象优图SDK构建的图片应用的 Node 服务端开发搭建完毕。大家看看从这个案例都学习到了哪些知识。
+通过腾讯云 云存储Redis缓存数据的 Node 服务端开发搭建完毕。大家看看从这个案例都学习到了哪些知识。
 
-* 腾讯云万象优图服务的管理及其 SDK 的使用，包括上传，获取数据和删除
-* 使用 `multer` 处理文件上传
-* 使用 `co` 来处理异步代码
+* Redis的连接配置以及基本用法
+* 正则特殊字符转义
 * 一般的http请求处理方法
