@@ -190,7 +190,7 @@ req.pipe(request(targetUrl)).on('error', function(err) {
         bodyChunks.push(chunk);
     }).on('end', function() {
         var body = Buffer.concat(bodyChunks);
-        require('./handel/list').addRedisALL(req,res,body);
+        require('./handle/list').addRedisALL(req,res,body);
         console.log('cache');
     });
 }).pipe(res);
@@ -230,7 +230,7 @@ module.exports.checkRedis = function(req, res,callback) {
         }
         else {
             if (result) {
-                console.log('hint')
+                console.log('hit')
                 print(JSON.parse(result));
                 return ;
             }
@@ -247,7 +247,7 @@ module.exports.checkRedis = function(req, res,callback) {
 修改`server.js`
 
 ```js
-require('/handle/list').checkRedis(req,res,function(){
+require('./handle/list').checkRedis(req,res,function(){
     var pathArr = req.path.split('/');
     // 设置转发url
     var targetUrl = 'http://' + proxyConfig[pathArr[1]].host + ':' + proxyConfig[pathArr[1]].port + req.originalUrl.replace(/\/part\d/, '');
