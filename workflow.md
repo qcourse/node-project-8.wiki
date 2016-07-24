@@ -44,6 +44,7 @@ npm install
 ```
 
 > 之后步骤中若切换分支，需要在每个分支下分别安装。
+
 > 本项目每个文件开头都有个 `'use strict'` 语句，其作用可以参考 [Strict Mode - MDN](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Strict_mode)
 
 修改完成后可以直接在本地启动:
