@@ -37,6 +37,13 @@ Welcome to the node-project-8 wiki!
 
 本项目在项目7的基础上进行，修改项目7的`/config/proxyConfig.js`，配置正确的代理ip以及端口，以便能对请求进行正常转发。
 
+获取项目后请首先安装依赖项，在项目根目录运行命令安装。
+
+```bash
+npm install
+```
+
+> 之后步骤中若切换分支，需要在每个分支下分别安装。
 > 本项目每个文件开头都有个 `'use strict'` 语句，其作用可以参考 [Strict Mode - MDN](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Strict_mode)
 
 修改完成后可以直接在本地启动:
@@ -77,7 +84,7 @@ Redis的外围由一个键、值映射的字典构成。与其他非关系型数
 我们使用[node-redis](https://github.com/NodeRedis/node_redis)来进行连接，首先进行安装。
 
 ```bash
-npm install mongodb --save
+npm install redis --save
 ```
 
 安装后我们创建`/lib/redis.js`和`/config/redisConfig.js`对连接进行封装。
